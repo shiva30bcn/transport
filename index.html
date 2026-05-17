@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Radar Transport Catalunya</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+:root{--bg:#111;--bg2:#1c1c1c;--bg3:#272727;--text:#f0f0f0;--muted:#888;--border:#2e2e2e;--red:#e53935;--green:#43a047;--orange:#fb8c00;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+#app{display:flex;flex:1;flex-direction:column;overflow:hidden;position:relative;}
+.topbar{display:flex;align-items:center;gap:10px;padding:1rem;background:var(--bg2);z-index:1001;position:relative;flex-shrink:0;border-bottom:1px solid var(--border);}
+.tlogo{width:32px;height:32px;background:var(--red);border-radius:7px;display:flex;align-items:center;justify-content:center;font-weight:700;color:white;}
+.ttitle{font-size:16px;font-weight:600;flex:1} .tsub{font-size:11px;color:var(--green)}
+.tbtn{padding:5px 10px;background:var(--bg3);border:1px solid var(--border);border-radius:6px;color:white;font-size:14px;cursor:pointer;}
+.tbtn:hover{background:var(--border)}
+.tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;background:var(--bg2);border-bottom:1px solid var(--border);flex-shrink:0;z-index:1001;scrollbar-width:none;}
+.tabs::-webkit-scrollbar {display:none;}
+.tab-btn{flex:0 0 auto;padding:12px 14px;background:transparent;border:none;color:var(--muted);font-weight:600;font-size:13px;cursor:pointer;border-bottom:3px solid transparent;}
+.tab-btn.active{color:var(--orange);border-bottom-color:var(--orange);color:var(--text);}
+.auto-bar{display:flex;align-items:center;gap:8px;padding:8px 1rem;background:var(--bg2);border-bottom:1px solid var(--border);justify-content:space-between;z-index:1001;}
+.fsel{background:var(--bg3);border:1px solid var(--border);border-radius:66px;color:var(--text);padding:4px 8px;font-size:12px;cursor:pointer;outline:none;}
+.special-input{border-color:var(--orange);color:var(--orange);font-weight:700;width:85px;}
+.special-input::placeholder{color:#a65c00;font-weight:normal;}
+#map{flex:1;width:100%;background:#000;z-index:1;}
+.timeline-view{display:none;flex:1;background:var(--bg);flex-direction:column;overflow-y:auto;position:relative;z-index:2;}
+.tl-header{padding:15px;background:var(--bg2);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:center;position:sticky;top:0;z-index:5;}
+.tl-header-title{font-size:18px;font-weight:800;color:white;padding:4px 12px;border-radius:8px;}
+.stop-list{padding:10px 0;display:flex;flex-direction:column;}
+.stop-row{display:flex;align-items:center;gap:15px;padding:15px 20px;border-bottom:1px solid var(--border);cursor:pointer;}
+.stop-row:hover{background:var(--bg3);}
+.stop-icon{width:12px;height:12px;border-radius:50%;border:3px solid var(--muted);background:var(--bg);flex-shrink:0;}
+.stop-row.active-bus .stop-icon{border-color:var(--orange);background:var(--orange);box-shadow:0 0 10px var(--orange);}
+.stop-content{flex:1;display:flex;flex-direction:column;gap:4px;}
+.stop-name{font-size:15px;font-weight:600;color:var(--text);}
+.stop-code{font-size:12px;color:var(--muted);}
+.bus-arrival-inline{display:inline-flex;align-items:center;gap:6px;background:var(--bg3);padding:4px 8px;border-radius:6px;font-size:13px;font-weight:800;color:var(--orange);border:1px solid var(--border);width:fit-content;margin-top:2px;}
+.arrival-card{display:flex;align-items:center;justify-content:space-between;padding:15px 20px;border-bottom:1px solid var(--border);background:var(--bg2);}
+.arrival-card:nth-child(even){background:var(--bg);}
+.arr-line-badge{display:inline-flex;align-items:center;justify-content:center;width:45px;height:30px;border-radius:6px;color:white;font-weight:800;font-size:14px;flex-shrink:0;}
+.arr-dest{flex:1;margin:0 15px;font-size:14px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.arr-time{font-size:16px;font-weight:800;color:var(--green);text-align:right;white-space:nowrap;}
+.arr-time.imminent{color:var(--orange);animation:pulseText 1.5s infinite;}
+@keyframes pulseText{0%{opacity:1;}50%{opacity:0.5;}100%{opacity:1;}}
+#busArrivalsModal{display:none;position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);z-index:9999;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(4px);}
+.arrival-box{background:var(--bg2);width:100%;max-width:450px;border-radius:12px;border:1px solid var(--border);display:flex;flex-direction:column;max-height:85vh;overflow:hidden;}
+.arrival-header{padding:20px;border-bottom:1px solid var(--border);background:var(--bg3);display:flex;justify-content:space-between;}
+.arrival-title{font-size:18px;font-weight:700;color:var(--text);}
+.close-arr-btn{background:transparent;border:none;color:var(--muted);font-size:26px;cursor:pointer;line-height:1;}
+.arrival-body{overflow-y:auto;flex:1;background:var(--bg);}
+.nogps-wrap{background:var(--bg2);border-top:2px solid var(--border);display:flex;flex-direction:column;max-height:35vh;flex-shrink:0;z-index:1001;position:relative;}
+.nogps-header{padding:8px 1rem;font-size:12px;font-weight:700;color:var(--orange);text-transform:uppercase;border-bottom:1px solid var(--border);background:#2a1b0a;}
+.nogps-list{overflow-y:auto;padding:0;margin:0;list-style:none;}
+.nogps-item{display:flex;align-items:center;gap:12px;padding:12px 1rem;border-bottom:1px solid var(--border);}
+.nogps-badge{font-size:12px;font-weight:800;color:white;padding:4px 8px;border-radius:6px;flex-shrink:0;text-align:center;min-width:40px;}
+.nogps-info{flex:1;display:flex;flex-direction:column;gap:2px;}
+.nogps-title{font-size:14px;font-weight:600;}
+.nogps-status{font-size:13px;font-weight:500;}
+.leaflet-popup-content-wrapper{background:var(--bg2);color:var(--text);border-radius:8px;border:1px solid var(--border);}
+.leaflet-popup-tip{background:var(--bg2)}
+.pop-h1{font-size:16px;font-weight:700;margin-top:5px;}
+.pop-status{font-size:14px;font-weight:500;margin-top:6px;}
+.leaflet-marker-icon{transition:transform 1.5s ease-in-out !important;}
+.map-dark-mode .leaflet-tile-pane{filter:invert(30%) hue-rotate(180deg) brightness(120%) contrast(90%);}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header class="topbar">
+    <div class="tlogo">R</div>
+    <div style="flex:1"><div class="ttitle">Central de Transport</div><div class="tsub" id="apiStatus">Connectant als Satèl·lits...</div></div>
+    <button class="tbtn" id="refreshBtn">↻</button>
+  </header>
+
+  <div class="tabs">
+      <button class="tab-btn active" id="tab-rodalies" onclick="switchSystem('rodalies')">🚇 Map Rodalies</button>
+      <button class="tab-btn" id="tab-rodstops" onclick="switchSystem('rodstops')">🚉 Parades Rod</button>
+      <button class="tab-btn" id="tab-fgc" onclick="switchSystem('fgc')">🚆 Map FGC</button>
+      <button class="tab-btn" id="tab-fgcstops" onclick="switchSystem('fgcstops')">🚉 Parades FGC</button>
+      <button class="tab-btn" id="tab-bus" onclick="switchSystem('bus')">🚌 Busos BCN</button>
+  </div>
+
+  <div class="auto-bar">
+    <div id="train-inputs" style="display:flex; gap:8px; align-items:center; flex:1;">
+        <select class="fsel" id="trainLineFilter" style="max-width: 140px;"><option value="">Totes les línies...</option></select>
+        <input type="text" id="specialTrain" class="fsel special-input" placeholder="🎯 ID Tren" autocomplete="off">
+    </div>
+    <div id="rodstops-inputs" style="display:none; gap:8px; align-items:center; flex:1;">
+        <select class="fsel" id="rodStationFilter" style="max-width:100%;"><option value="">📍 Tria una estació de Rodalies...</option></select>
+    </div>
+    <div id="fgcstops-inputs" style="display:none; gap:8px; align-items:center; flex:1;">
+        <select class="fsel" id="fgcStationFilter" style="max-width:100%;"><option value="">📍 Tria una estació d'FGC...</option></select>
+    </div>
+    <div id="bus-inputs" style="display:none; gap:8px; align-items:center; flex:1;">
+        <select class="fsel" id="lineFilter" style="max-width:115px;"><option value="">Línies...</option></select>
+        <input type="number" id="stopSearch" class="fsel special-input" placeholder="🚏 Codi" autocomplete="off">
+        <button class="tbtn" onclick="searchBusStop()" style="background:var(--orange); color:#000; font-weight:bold; padding:4px 10px; font-size:12px;">Cerca</button>
+    </div>
+    <div style="display:flex; align-items:center; gap:8px;">
+        <span style="font-size:12px;color:var(--muted)">Auto:</span>
+        <select class="fsel" id="autoSelect"><option value="0">No</option><option value="5" selected>5s</option></select>
+    </div>
+  </div>
+
+  <div id="map"></div>
+  
+  <div id="busStopsView" class="timeline-view">
+      <div class="tl-header"><span class="tl-header-title" id="busStopsTitle" style="background:var(--muted);">Busos BCN</span></div>
+      <div class="stop-list" id="busStopsList"><div style="padding:40px; text-align:center; color:var(--muted);">Tria una línia o busca parada.</div></div>
+  </div>
+
+  <div id="fgcStopsView" class="timeline-view">
+      <div class="tl-header"><span class="tl-header-title" id="fgcStopsTitle" style="background:#009bdb;">Estacions FGC</span></div>
+      <div class="stop-list" id="fgcArrivalsList"></div>
+  </div>
+
+  <div id="rodStopsView" class="timeline-view">
+      <div class="tl-header"><span class="tl-header-title" id="rodStopsTitle" style="background:#e65100;">Estacions Rodalies</span></div>
+      <div class="stop-list" id="rodArrivalsList"></div>
+  </div>
+
+  <div class="nogps-wrap" id="noGpsContainer" style="display:none;">
+      <div class="nogps-header">⚠️ Vehicles sense coordenades GPS</div>
+      <ul class="nogps-list" id="noGpsList"></ul>
+  </div>
+
+  <div id="busArrivalsModal">
+      <div class="arrival-box">
+          <div class="arrival-header">
+              <div><div class="arrival-title" id="arrStopName">Parada</div><div style="font-size:12px;color:var(--muted)" id="arrStopCode">Codi</div></div>
+              <button class="close-arr-btn" onclick="closeArrivalsModal()">×</button>
+          </div>
+          <div class="arrival-body" id="arrList"></div>
+      </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// =========================================================================
+const API_KEY = "etf_bf43da9aececb363da7d02c5a3cf348f5d69224606f0774ac3c617aed23c045f"; 
+const TMB_APP_ID = "f468828d"; const TMB_APP_KEY = "f201ef775222b68b9a3f6eaa6b9c9530";
+const BASE_URL = "https://rodalies.aramosa-78-11.workers.dev";
+// =========================================================================
+
+let autoTimer=null, map=null, markerLayer=null, stationLayer=null, lineLayer=null;
+let radarMemory=new Map(), activeMarkers={}, currentSystem='rodalies', activeModalTrainId=null, activeModalLineStr=null;
+
+const LC = {R1:"#1976d2",R2:"#6a1b9a",R2N:"#7b1fa2",R2S:"#4a148c",R3:"#2e7d32",R4:"#e65100",R7:"#558b2f",R8:"#4e342e",R11:"#1565c0",R12:"#ad1457",R13:"#00695c",R14:"#bf360c",R15:"#37474f",R16:"#283593",R17:"#4527a0",S1:"#eb6e08",S2:"#85c441",Llobregat:"#e573ad",R5:"#009bdb",R6:"#a8c545",RL4:"#F39200"};
+
+// LLISTA DE BUSOS
+const BUS_D="D20,D40,D50,H2,H4,H6,H8,H10,H12,H14,H16,V1,V3,V5,V7,V9,V11,V13,V15,V17,V19,V21,V23,V25,V27,V29,V31,V33,X1,X2,X3,6,7,13,19,21,22,23,24,27,33,34,39,46,47,52,54,55,59,60,62,63,65,67,68,70,76,78,91,94,95,96,97,102,104,107,109,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133,134,136,137,138,141,150,157,175,180,182,183,185,191,192,196";
+const TMB_LINES_DATA = BUS_D.split(",").map(n => { let c="e53935"; if(n.includes("D")||n.includes("H")) c="1976d2"; if(n.includes("V")) c="43a047"; if(n.includes("D")) c="6a1b9a"; if(n.includes("X")) c="212121"; return {name:n, color:c, code:n}; });
+
+const FGC_STATIONS = [
+    {code:"PC",name:"Pl. Catalunya",lat:41.3858,lon:2.1700},{code:"PR",name:"Provença",lat:41.3934,lon:2.1541},{code:"GR",name:"Gràcia",lat:41.4005,lon:2.1524},{code:"SR",name:"Sarrià",lat:41.3986,lon:2.1228},{code:"SC",name:"Sant Cugat",lat:41.4678,lon:2.0833},{code:"TR",name:"Terrassa Rambla",lat:41.5606,lon:2.0108},{code:"SP",name:"Sabadell Pl. Major",lat:41.5472,lon:2.1086},
+    {code:"EP",name:"Pl. Espanya",lat:41.3746,lon:2.1481},{code:"HO",name:"L'Hospitalet",lat:41.3611,lon:2.1088},{code:"SB",name:"Sant Boi",lat:41.3475,lon:2.0397},{code:"SV",name:"St Vicenç Horts",lat:41.3934,lon:2.0084},{code:"MC",name:"Martorell Central",lat:41.4746,lon:1.9216},{code:"MB",name:"Manresa Baixador",lat:41.7286,lon:1.8306},{code:"IG",name:"Igualada",lat:41.5794,lon:1.6264},
+    {code:"LL",name:"Lleida-Pirineus",lat:41.6200,lon:0.6322},{code:"BA",name:"Balaguer",lat:41.7850,lon:0.8038},{code:"TR",name:"Tremp",lat:42.1638,lon:0.8950},{code:"PO",name:"La Pobla de Segur",lat:42.2415,lon:0.9667}
+];
+
+// ESTACIONS RODALIES COMPLETA
+const ROD_STR = "79400,L'Hospitalet Llob.,41.361,2.100|71801,Barcelona-Sants,41.379,2.140|79404,Plaça Catalunya,41.386,2.170|79405,Arc de Triomf,41.391,2.181|71800,El Clot-Aragó,41.408,2.186|78100,Badalona,41.442,2.247|78101,Montgat,41.464,2.279|78102,Montgat Nord,41.468,2.288|78103,El Masnou,41.478,2.312|78104,Ocata,41.482,2.324|78105,Premià de Mar,41.491,2.361|78106,Vilassar de Mar,41.503,2.392|78107,Cabrera de Mar,41.516,2.411|78600,Mataró,41.531,2.438|78601,St. Andreu Llavaneres,41.554,2.496|78602,Caldes d'Estrac,41.571,2.527|78800,Arenys de Mar,41.579,2.554|78801,Canet de Mar,41.588,2.580|78802,Sant Pol de Mar,41.602,2.622|78804,Calella,41.611,2.658|78805,Pineda de Mar,41.623,2.690|78806,Santa Susanna,41.633,2.716|78807,Malgrat de Mar,41.643,2.741|78808,Blanes,41.684,2.779|78809,Tordera,41.704,2.716|71716,Maçanet-Massanes,41.772,2.673|71600,St. Vicenç de Calders,41.187,1.522|79308,Calafell,41.189,1.572|79307,Segur de Calafell,41.192,1.606|79306,Cunit,41.196,1.634|79305,Cubelles,41.201,1.670|79300,Vilanova i la Geltrú,41.220,1.731|79202,Sitges,41.241,1.808|79201,Garraf,41.253,1.901|79203,Platja de Castelldefels,41.266,1.956|79200,Castelldefels,41.280,1.979|79100,Gavà,41.305,2.003|79101,Viladecans,41.312,2.030|79009,Aeroport,41.303,2.072|79000,El Prat de Llobregat,41.332,2.091|71708,Bellvitge,41.353,2.115|71802,Passeig de Gràcia,41.392,2.164|71803,Estació de França,41.383,2.186|71700,Sant Andreu Comtal,41.436,2.191|79005,Montcada i Reixac,41.486,2.186|71702,La Llagosta,41.512,2.193|71705,Mollet-Sant Fost,41.536,2.215|71706,Montmeló,41.545,2.246|71707,Granollers Centre,41.600,2.289|71708,Les Franqueses,41.619,2.298|71710,Cardedeu,41.635,2.355|71711,Llinars del Vallès,41.637,2.396|71712,Palautordera,41.666,2.441|71713,Sant Celoni,41.685,2.498|71714,Gualba,41.728,2.564|71715,Hostalric,41.748,2.636|79406,Sagrera Meridiana,41.422,2.188|79411,Sant Andreu Arenal,41.430,2.182|79007,Torre Baró,41.459,2.176|79006,Montcada Bifurcació,41.474,2.186|79010,Montcada Ripollet,41.493,2.183|79011,Sta. Perpètua de Mogoda,41.532,2.182|72400,Mollet-Santa Rosa,41.541,2.210|72401,Parets del Vallès,41.569,2.235|72402,Granollers-Canovelles,41.611,2.281|72406,La Garriga,41.682,2.286|72407,Figaró,41.720,2.275|72408,Sant Martí Centelles,41.761,2.228|72403,Centelles,41.795,2.221|72404,Balenyà-Els Hostalets,41.813,2.233|72405,Balenyà-Tona-Seva,41.848,2.226|72503,Vic,41.931,2.249|72504,Manlleu,42.000,2.281|72506,Torelló,42.046,2.264|72507,Borgonyà,42.063,2.241|72508,Sant Quirze Besora,42.103,2.219|72600,Ripoll,42.202,2.195|72601,Campdevànol,42.224,2.168|72602,Ribes de Freser,42.305,2.167|72603,Planoles,42.316,2.105|72604,Toses,42.324,2.016|72605,La Molina,42.338,1.944|72607,Urtx-Alp,42.381,1.905|72606,Puigcerdà,42.432,1.927|71601,El Vendrell,41.220,1.535|71602,L'Arboç,41.266,1.603|79606,Els Monjos,41.321,1.662|79605,Vilafranca del Penedès,41.344,1.703|79604,La Granada,41.375,1.720|79602,Sant Sadurní d'Anoia,41.428,1.789|79601,Gelida,41.442,1.865|79600,Martorell Central,41.474,1.921|79413,Castellbisbal,41.464,1.972|79412,El Papiol,41.436,2.007|79410,Molins de Rei,41.409,2.015|79409,Sant Feliu Llobregat,41.381,2.043|79408,Sant Joan Despí,41.367,2.054|79407,Cornellà,41.355,2.070|79004,Montcada i Reixac-Manresa,41.488,2.184|79003,Montcada i Reixac-Sta Maria,41.494,2.155|72200,Cerdanyola del Vallès,41.492,2.145|72202,Barberà del Vallès,41.515,2.124|72203,Sabadell Sud,41.528,2.106|72204,Sabadell Centre,41.545,2.110|72205,Sabadell Nord,41.560,2.091|72208,Terrassa Est,41.569,2.039|72209,Terrassa,41.568,2.019|72212,Viladecavalls,41.558,1.956|72213,St Miquel de Gonteres,41.562,1.925|72214,Vacarisses,41.603,1.916|72215,Vacarisses-Torreblanca,41.611,1.895|72216,Castellbell i el Vilar,41.636,1.860|72217,St Vicenç de Castellet,41.666,1.861|72300,Manresa,41.720,1.833|72201,Cerdanyola Universitat,41.502,2.109|79012,Santa Perpètua R8,41.532,2.179";
+const STATION_DB_RODALIES = ROD_STR.split('|').map(s => { let p=s.split(','); return {id:p[0], name:p[1], lat:parseFloat(p[2]), lon:parseFloat(p[3])}; });
+let globalStationDictionary = {}; STATION_DB_RODALIES.forEach(s => globalStationDictionary[s.id] = s.name);
+
+// FILTRE IMPLACABLE DE VIES (Els trens fòra de via es bloquegen)
+const LINES_ROUTE_DB = [
+    { line: "R1", color: LC["R1"], path: ["79410","79409","79408","79407","79400","71801","79404","79405","71800","78100","78101","78102","78103","78104","78105","78106","78107","78600","78601","78602","78800","78801","78802","78804","78805","78806","78807","78808","78809","71716"] },
+    { line: "R2N", color: LC["R2N"], path: ["79009","79000","71708","71801","71802","71800","71700","79005","71702","71705","71706","71707","71708","71710","71711","71712","71713","71714","71715","71716"] },
+    { line: "R2S", color: LC["R2S"], path: ["71600","79308","79307","79306","79305","79300","79202","79201","79203","79200","79100","79101","79000","71708","71801","71802","71803"] },
+    { line: "R2", color: LC["R2"], path: ["71600","79308","79307","79306","79305","79300","79202","79201","79203","79200","79100","79101","79000","71708","71801","71802","71800","71700","79005","71702","71705","71706","71707","71708","71710","71711","71712","71713","71714","71715","71716"] },
+    { line: "R3", color: LC["R3"], path: ["79400","71801","79404","79405","79406","79411","79007","79006","79010","79011","72400","72401","72402","72406","72407","72408","72403","72404","72405","72503","72504","72506","72507","72508","72600","72601","72602","72603","72604","72605","72607","72606"] },
+    { line: "R4", color: LC["R4"], path: ["71600","71601","71602","79606","79605","79604","79602","79601","79600","79413","79412","79410","79409","79408","79407","79400","71801","79404","79405","79406","79411","79007","79006","79004","79003","72200","72202","72203","72204","72205","72208","72209","72212","72213","72214","72215","72216","72217","72300"] },
+    { line: "R11", color: LC["R11"], path: ["71801","71802","71800","71700","71707","71713","71716"] }, 
+    { line: "R13", color: LC["R13"], path: ["71803","71802","71801","71708","79000","79100","79200","79203","79201","79202","79300","79305","79306","79307","79308","71600"] },
+    { line: "R14", color: LC["R14"], path: ["71803","71802","71801","71708","79000","79100","79200","79203","79201","79202","79300","79305","79306","79307","79308","71600"] },
+    { line: "R15", color: LC["R15"], path: ["71803","71802","71801","71708","79000","79100","79200","79203","79201","79202","79300","79305","79306","79307","79308","71600"] },
+    { line: "R16", color: LC["R16"], path: ["71803","71802","71801","71708","79000","79100","79200","79203","79201","79202","79300","79305","79306","79307","79308","71600"] },
+    { line: "R17", color: LC["R17"], path: ["71803","71802","71801","71708","79000","79100","79200","79203","79201","79202","79300","79305","79306","79307","79308","71600"] }
+];
+
+const LINES_DRAW_FGC = [
+    { line: "S1", color: LC["S1"], path: [[41.3858,2.1700],[41.3934,2.1541],[41.4005,2.1524],[41.3986,2.1228],[41.4678,2.0833],[41.5606,2.0108],[41.5761,2.0163]] },
+    { line: "S2", color: LC["S2"], path: [[41.3858,2.1700],[41.3934,2.1541],[41.4005,2.1524],[41.3986,2.1228],[41.4678,2.0833],[41.5472,2.1086],[41.5670,2.0850]] },
+    { line: "Llobregat", color: LC["Llobregat"], path: [[41.3746,2.1481],[41.3611,2.1088],[41.3475,2.0397],[41.3934,2.0084],[41.4746,1.9216]] }
+];
+
+async function safeFetch(url) {
+    try {
+        let res = await fetch(url);
+        if (res.ok) return await res.json();
+        throw new Error();
+    } catch (e) {
+        let proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
+        let res = await fetch(proxyUrl);
+        return await res.json();
+    }
+}
+
+// =========================================================================
+// MOTOR RODALIES PARADES: EL CEREBRE 100% TRANSPORTE'M (Bidireccional)
+// =========================================================================
+async function loadRodaliesArrivals(stationId) {
+    if(!stationId || currentSystem !== 'rodstops') return;
+    const stObj = STATION_DB_RODALIES.find(s => s.id === stationId);
+    document.getElementById("rodStopsTitle").innerText = stObj ? stObj.name : "Estació";
+    
+    if(document.getElementById("rodArrivalsList").innerHTML.includes("Tria una estació")) {
+        document.getElementById("rodArrivalsList").innerHTML = `<div style="padding:40px; text-align:center; color:var(--orange);">⏳ Sincronitzant panell en viu...</div>`;
+    }
+    
+    try {
+        const url = new URL(BASE_URL + "/api/trains"); url.searchParams.set("limit", "500"); url.searchParams.set("_t", Date.now());
+        const res = await fetch(url.toString(), { headers: { 'X-API-Key': API_KEY } });
+        const data = await res.json();
+        let rawTrains = data.entries || data.data || data.trains || [];
+        let arrivals = [];
+        
+        rawTrains.forEach(t => {
+            let linia = t.line || t.lineId || t.linia || "";
+            if (!linia) return;
+
+            let normLine = linia.replace(/\s+/g, '').toUpperCase();
+            if(normLine === "R2SUD") normLine = "R2S"; if(normLine === "R2NORD") normLine = "R2N";
+            if(normLine === "R50") normLine = "R5"; if(normLine === "R60") normLine = "R6";
+
+            let lineMatch = LINES_ROUTE_DB.find(l => l.line === normLine);
+            
+            // LA REGLA DE ORO: Si el tren diu ser d'una línia que no passa per aquí, QUEDA BLOQUEJAT (Adéu trens fantasma)
+            if (!lineMatch || !lineMatch.path.includes(stationId)) return; 
+
+            // CÀLCUL DE POSICIÓ
+            let currentStopId = t.stopId ? t.stopId.split('_')[0] : null;
+            let cIdx = lineMatch.path.indexOf(currentStopId);
+            let tIdx = lineMatch.path.indexOf(stationId);
+
+            if (cIdx === -1 && t.latitude && t.longitude) {
+                let minDist = 99999;
+                lineMatch.path.forEach((sid, idx) => {
+                    let s = STATION_DB_RODALIES.find(x => x.id === sid);
+                    if(s) {
+                        let d = Math.pow(s.lat - t.latitude, 2) + Math.pow(s.lon - t.longitude, 2);
+                        if(d < minDist) { minDist = d; cIdx = idx; }
+                    }
+                });
+            }
+
+            if (cIdx !== -1) {
+                // DEDUCCIÓ DE SENTIT (BIDIRECTCIONAL) - Ja no importa si Rodalies envia el destí buit
+                let startName = globalStationDictionary[lineMatch.path[0]];
+                let endName = globalStationDictionary[lineMatch.path[lineMatch.path.length - 1]];
+                let dest = t.destination || t.destinacio || t.trip_headsign || t.headsign || "";
+                
+                let isGoingForward = true; 
+                if (!dest || dest === "null" || dest === "Trajecte en curs" || dest === "") {
+                    // Si falla l'API, confiem en les matemàtiques: cap a on es mou?
+                    let finalId = t.trainNumber || t.id || t.tripId || "";
+                    let hist = radarMemory.has(finalId) ? radarMemory.get(finalId)._history || [] : [];
+                    if(hist.length > 1) {
+                        let lastP = hist[hist.length-1]; let prevP = hist[0];
+                        let endSt = STATION_DB_RODALIES.find(x => x.id === lineMatch.path[lineMatch.path.length - 1]);
+                        let distToEndLast = Math.pow(lastP[0]-endSt.lat, 2) + Math.pow(lastP[1]-endSt.lon, 2);
+                        let distToEndPrev = Math.pow(prevP[0]-endSt.lat, 2) + Math.pow(prevP[1]-endSt.lon, 2);
+                        isGoingForward = (distToEndLast < distToEndPrev);
+                    } else {
+                        // Respatller si no tenim historial
+                        isGoingForward = (cIdx <= tIdx);
+                    }
+                    dest = isGoingForward ? endName : startName;
+                } else {
+                    if (globalStationDictionary[dest]) dest = globalStationDictionary[dest];
+                    let dLower = dest.toLowerCase();
+                    if (dLower.includes(startName.toLowerCase().substring(0,4))) isGoingForward = false;
+                    else isGoingForward = true;
+                }
+
+                // S'APROPA A LA NOSTRA ESTACIÓ?
+                let isApproaching = false;
+                let stopsAway = 0;
+
+                if (isGoingForward && cIdx <= tIdx) {
+                    isApproaching = true; stopsAway = tIdx - cIdx; 
+                } else if (!isGoingForward && cIdx >= tIdx) {
+                    isApproaching = true; stopsAway = cIdx - tIdx;
+                }
+
+                let distKm = 999;
+                if(t.latitude && t.longitude && stObj) {
+                     distKm = Math.sqrt(Math.pow((t.longitude - stObj.lon)*83, 2) + Math.pow((t.latitude - stObj.lat)*111, 2));
+                     if (distKm < 0.8) { isApproaching = true; stopsAway = 0; }
+                }
+
+                // MOSTRA EL TREN A LA LLISTA (Si està a menys de 20 parades)
+                if (isApproaching && stopsAway <= 20) {
+                    let mins = stopsAway * 4; 
+                    let timeAprox = "";
+                    if (stopsAway === 0 || distKm < 0.8) timeAprox = "A l'estació";
+                    else if (stopsAway === 1) timeAprox = "Aprox. 4 min";
+                    else timeAprox = `Aprox. ${mins} min`;
+
+                    arrivals.push({
+                        line: normLine, color: lineMatch.color, dest: dest, 
+                        stopsText: `A ${stopsAway} parades`, timeText: timeAprox, 
+                        trainId: t.trainNumber || t.id || "Desc.", sortVal: stopsAway
+                    });
+                }
+            }
+        });
+
+        // Elimina duplicats
+        let uniqueArr = []; let seen = new Set();
+        arrivals.sort((a,b) => a.sortVal - b.sortVal).forEach(a => {
+            if(!seen.has(a.trainId)) { seen.add(a.trainId); uniqueArr.push(a); }
+        });
+
+        let html = "";
+        if(uniqueArr.length === 0) html = `<div style="padding:40px; text-align:center; color:var(--muted);">No s'han detectat trens a prop.</div>`;
+        else {
+            uniqueArr.forEach(a => {
+                let immClass = a.timeText.includes("estació") ? "imminent" : "";
+                html += `<div class="arrival-card"><div class="arr-line-badge" style="background:${a.color};">${a.line}</div><div class="arr-dest"><span style="font-weight:700;">Dir. ${a.dest}</span><br><span style="font-size:11px;color:var(--muted);">${a.stopsText} (Tren #${a.trainId})</span></div><div class="arr-time ${immClass}">${a.timeText}</div></div>`;
+            });
+        }
+        document.getElementById("rodArrivalsList").innerHTML = html;
+        document.getElementById("apiStatus").innerHTML = `<span style="color:var(--green)">✓ ${uniqueArr.length} trens detectats cap a ${stObj.name}</span>`;
+
+    } catch(e) {
+        document.getElementById("rodArrivalsList").innerHTML = `<div style="padding:40px; text-align:center; color:var(--red);">Error connectant amb Rodalies.</div>`;
+    }
+}
+
+// =========================================================================
+// GESTIÓ DE PESTANYES
+// =========================================================================
+window.switchSystem = function(system) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + system).classList.add('active');
+    currentSystem = system; radarMemory.clear();
+    
+    document.getElementById("map").style.display = (system==='rodalies'||system==='fgc') ? "block" : "none";
+    document.getElementById("busStopsView").style.display = (system==='bus') ? "flex" : "none";
+    document.getElementById("fgcStopsView").style.display = (system==='fgcstops') ? "flex" : "none";
+    document.getElementById("rodStopsView").style.display = (system==='rodstops') ? "flex" : "none";
+    
+    document.getElementById("train-inputs").style.display = (system==='rodalies'||system==='fgc') ? "flex" : "none";
+    document.getElementById("bus-inputs").style.display = (system==='bus') ? "flex" : "none";
+    document.getElementById("fgcstops-inputs").style.display = (system==='fgcstops') ? "flex" : "none";
+    document.getElementById("rodstops-inputs").style.display = (system==='rodstops') ? "flex" : "none";
+
+    if(system==='bus') {
+        let opts = '<option value="">📍 Tria una línia...</option>';
+        TMB_LINES_DATA.forEach(l => { opts += `<option value="${l.name}">Línia ${l.name}</option>`; });
+        document.getElementById("lineFilter").innerHTML = opts;
+    } else if(system==='fgcstops') {
+        let opts = '<option value="">📍 Tria estació FGC...</option>';
+        [...FGC_STATIONS].sort((a,b)=>a.name.localeCompare(b.name)).forEach(s => { opts += `<option value="${s.code}">${s.name}</option>`; });
+        document.getElementById("fgcStationFilter").innerHTML = opts;
+    } else if(system==='rodstops') {
+        let opts = '<option value="">📍 Tria estació Rodalies...</option>';
+        [...STATION_DB_RODALIES].sort((a,b)=>a.name.localeCompare(b.name)).forEach(s => { opts += `<option value="${s.id}">${s.name}</option>`; });
+        document.getElementById("rodStationFilter").innerHTML = opts;
+    } else {
+        if(map) map.invalidateSize(); 
+        setAuto();
+        if(system==='rodalies') loadTrainsMap(); else loadFGCTrainsMap();
+    }
+};
+
+function setAuto() {
+  clearInterval(autoTimer);
+  const s = parseInt(document.getElementById("autoSelect").value, 10);
+  if (s > 0) { 
+      autoTimer = setInterval(() => {
+          if(currentSystem === 'rodalies') loadTrainsMap();
+          else if(currentSystem === 'fgc') loadFGCTrainsMap();
+          else if(currentSystem === 'fgcstops' && document.getElementById("fgcStationFilter").value) loadFGCArrivals(document.getElementById("fgcStationFilter").value);
+          else if(currentSystem === 'rodstops' && document.getElementById("rodStationFilter").value) loadRodaliesArrivals(document.getElementById("rodStationFilter").value);
+          else if(currentSystem === 'bus') {
+              if (activeModalTrainId !== null) loadBusArrivals(activeModalTrainId, activeModalLineStr);
+              else if (document.getElementById("lineFilter").value !== "") loadBusLineStops(document.getElementById("lineFilter").value, true);
+          }
+      }, s * 1000); 
+  }
+}
+
+function initMap() {
+    if (map) return;
+    map = L.map('map', {zoomControl: false}).setView([41.40, 2.17], 11);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    L.tileLayer('https://mt1.google.com/vt/lyrs=m,transit&x={x}&y={y}&z={z}', { maxZoom: 20 }).addTo(map);
+    L.tileLayer('https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png', { maxZoom: 19, opacity: 0.65 }).addTo(map);
+    
+    stationLayer = L.layerGroup().addTo(map); lineLayer = L.layerGroup().addTo(map); markerLayer = L.layerGroup().addTo(map);
+    
+    LINES_ROUTE_DB.forEach(l => {
+        let pathCoords = l.path.map(id => { let st = STATION_DB_RODALIES.find(s=>s.id===id); return st ? [st.lat, st.lon] : null; }).filter(Boolean);
+        lineLayer.addLayer(L.polyline(pathCoords, {color: l.color, weight: 6, opacity: 0.8, lineJoin: 'round'}));
+    });
+    LINES_DRAW_FGC.forEach(l => lineLayer.addLayer(L.polyline(l.path, {color: l.color, weight: 6, opacity: 0.8, lineJoin: 'round'})));
+    
+    STATION_DB_RODALIES.forEach(s => stationLayer.addLayer(L.circleMarker([s.lat, s.lon], {radius: 5, fillColor: "var(--red)", color: "#fff", weight: 1, opacity: 1, fillOpacity: 1}).bindTooltip(s.name, {direction: "top"})));
+    FGC_STATIONS.forEach(s => { if(s.lat) stationLayer.addLayer(L.circleMarker([s.lat, s.lon], {radius: 5, fillColor: "#009bdb", color: "#fff", weight: 1, opacity: 1, fillOpacity: 1}).bindTooltip(s.name, {direction: "top"})); });
+
+    const themeBtn = L.control({position: 'topright'});
+    themeBtn.onAdd = function () {
+        const div = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
+        div.innerHTML = '<button style="background:var(--bg2); color:var(--text); border:none; padding:5px 10px; cursor:pointer; font-weight:bold; border-radius:4px;">Fosc</button>';
+        div.onclick = function(){ document.getElementById('map').classList.toggle('map-dark-mode'); }; return div;
+    }; themeBtn.addTo(map);
+}
+
+// =========================================================================
+// BUS TMB
+// =========================================================================
+async function loadBusLineStops(lineName, isRefresh = false) {
+    const lineObj = TMB_LINES_DATA.find(l => l.name === lineName);
+    if (!lineObj) return;
+    if(!isRefresh) {
+        document.getElementById("busStopsTitle").innerHTML = `Línia ${lineName}`;
+        document.getElementById("busStopsTitle").style.background = `#${lineObj.color}`;
+        document.getElementById("apiStatus").innerHTML = `<span style="color:var(--orange)">⏳ Descarregant parades de TMB...</span>`;
+    }
+    try {
+        let dataParades = await safeFetch(`https://api.tmb.cat/v1/transit/linies/bus/${lineObj.code}/parades?app_id=${TMB_APP_ID}&app_key=${TMB_APP_KEY}`);
+        let dirDominant = dataParades.features[0].properties.DESC_SENTIT;
+        let parades = dataParades.features.filter(f => f.properties.DESC_SENTIT === dirDominant).map(f => ({ id: f.properties.CODI_PARADA.toString(), name: f.properties.NOM_PARADA, order: parseInt(f.properties.ORDRE) })).sort((a,b) => a.order - b.order);
+        let dataIbus = await safeFetch(`https://api.tmb.cat/v1/ibus/lines/${lineName}?app_id=${TMB_APP_ID}&app_key=${TMB_APP_KEY}`);
+        let arrivals = (dataIbus && dataIbus.data && dataIbus.data.ibus) ? dataIbus.data.ibus : [];
+
+        let html = ""; let busosTrobats = 0;
+        parades.forEach(p => {
+            let isBusHere = arrivals.some(a => parseInt(a.stop) === parseInt(p.id));
+            if(isBusHere) busosTrobats++;
+            html += `<div class="stop-row ${isBusHere ? 'active-bus' : ''}" onclick="openStopArrivals('${p.id}', '${p.name.replace(/'/g, "\\'")}', '${lineName}')"><div class="stop-icon"></div><div class="stop-content"><div class="stop-name">${p.name}</div><div class="stop-code">Parada ${p.id}</div>${isBusHere ? `<div class="bus-arrival-inline">🚌 Bus a prop</div>` : ''}</div></div>`;
+        });
+        document.getElementById("busStopsList").innerHTML = html;
+        document.getElementById("apiStatus").innerHTML = `<span style="color:var(--green)">✓ ${parades.length} parades (${busosTrobats} busos a prop)</span>`;
+    } catch(e) {
+        if(!isRefresh) { document.getElementById("apiStatus").innerHTML = `<span style="color:var(--red)">❌ Error TMB.</span>`; document.getElementById("busStopsList").innerHTML = `<div style="padding:20px; text-align:center; color:var(--red);">Sense connexió.</div>`; }
+    }
+}
+
+window.searchBusStop = function() { let code = document.getElementById("stopSearch").value.trim(); if(code) openStopArrivals(code, "Cercant...", null); };
+window.openStopArrivals = async function(stopId, stopName, currentLineName) {
+    document.getElementById("arrStopName").innerText = stopName; document.getElementById("arrStopCode").innerText = "Parada " + stopId;
+    document.getElementById("arrList").innerHTML = `<div style="padding:40px; text-align:center; color:var(--orange);">⏳ Connectant...</div>`;
+    document.getElementById("busArrivalsModal").style.display = "flex";
+    activeModalTrainId = stopId; activeModalLineStr = currentLineName;
+
+    if (stopName === "Cercant...") {
+        try { let stopData = await safeFetch(`https://api.tmb.cat/v1/transit/parades/${stopId}?app_id=${TMB_APP_ID}&app_key=${TMB_APP_KEY}`); document.getElementById("arrStopName").innerText = (stopData && stopData.features.length) ? stopData.features[0].properties.NOM_PARADA : "Parada " + stopId; } catch(e) {}
+    }
+    loadBusArrivals(stopId, currentLineName);
+};
+window.closeArrivalsModal = function() { activeModalTrainId = null; document.getElementById("busArrivalsModal").style.display = "none"; };
+
+async function loadBusArrivals(stopId, currentLineName) {
+    try {
+        let dataIbus = await safeFetch(`https://api.tmb.cat/v1/ibus/stops/${stopId}?app_id=${TMB_APP_ID}&app_key=${TMB_APP_KEY}`);
+        if (!dataIbus || !dataIbus.data || !dataIbus.data.ibus || dataIbus.data.ibus.length === 0) { document.getElementById("arrList").innerHTML = `<div style="padding:40px; text-align:center; color:var(--muted);">Cap autobús previst.</div>`; return; }
+        let html = "";
+        dataIbus.data.ibus.sort((a, b) => a['t-in-s'] - b['t-in-s']).forEach(a => {
+            let lineObj = TMB_LINES_DATA.find(l => l.name === a.line);
+            let immClass = a['text-ca'].toLowerCase().includes("imminent") ? "imminent" : "";
+            html += `<div class="arrival-card" style="${(a.line === currentLineName) ? 'background:rgba(251,140,0,0.1);' : ''}"><div class="arr-line-badge" style="background:${lineObj ? "#"+lineObj.color : "var(--muted)"};">${a.line}</div><div class="arr-dest">Dir. ${a.destination}</div><div class="arr-time ${immClass}">${a['text-ca']}</div></div>`;
+        });
+        document.getElementById("arrList").innerHTML = html;
+    } catch(e) {}
+}
+
+// =========================================================================
+// FGC PARADES
+// =========================================================================
+async function loadFGCArrivals(stationCode) {
+    if(!stationCode || currentSystem !== 'fgcstops') return;
+    const stObj = FGC_STATIONS.find(s => s.code === stationCode);
+    document.getElementById("fgcStopsTitle").innerText = stObj ? stObj.name : "Estació " + stationCode;
+    if(document.getElementById("fgcArrivalsList").innerHTML.includes("Tria una estació")) document.getElementById("fgcArrivalsList").innerHTML = `<div style="padding:40px; text-align:center; color:var(--orange);">⏳ Connectant amb FGC...</div>`;
+    
+    try {
+        let data = await safeFetch("https://dadesobertes.fgc.cat/api/explore/v2.1/catalog/datasets/posicionament-dels-trens/records?limit=100");
+        let arrivals = [];
+        (data.results || data.records || []).forEach(item => {
+            let t = item.fields || item; let tid = (t.id || t.tren || "").toString(); let linia = (t.lin || "?").trim();
+            if(t.properes_parades) {
+                let stopsList = t.properes_parades.split(';').map(s => { try { return JSON.parse(s).parada; } catch(e) { return null; } }).filter(Boolean);
+                let stopIndex = stopsList.indexOf(stationCode); if(t.estacionat_a === stationCode) stopIndex = 0;
+                if (stopIndex !== -1) {
+                    let destObj = FGC_STATIONS.find(s => s.code === t.desti);
+                    let timeAprox = (t.estacionat_a === stationCode) ? "A l'estació" : (stopIndex === 0 ? "Imminent" : `Aprox. ${Math.ceil(stopIndex * 2.5)} min`);
+                    arrivals.push({ line: linia, dest: destObj ? destObj.name : t.desti, stopsAway: stopIndex, timeText: timeAprox, trainId: tid.slice(-5).toUpperCase() });
+                }
+            }
+        });
+        arrivals.sort((a,b) => a.stopsAway - b.stopsAway);
+        let html = "";
+        if(arrivals.length === 0) html = `<div style="padding:40px; text-align:center; color:var(--muted);">No hi ha trens a prop.</div>`;
+        else {
+            arrivals.forEach(a => {
+                let immClass = a.timeText.includes("Imminent") || a.timeText.includes("l'estació") ? "imminent" : "";
+                html += `<div class="arrival-card"><div class="arr-line-badge" style="background:${LC[a.line] || "#009bdb"};">${a.line}</div><div class="arr-dest">Dir. ${a.dest}<br><small style="color:var(--muted);">A ${a.stopsAway} parades</small></div><div class="arr-time ${immClass}">${a.timeText}</div></div>`;
+            });
+        }
+        document.getElementById("fgcArrivalsList").innerHTML = html;
+        document.getElementById("apiStatus").innerHTML = `<span style="color:var(--green)">✓ ${arrivals.length} trens detectats</span>`;
+    } catch(e) {}
+}
+
+// =========================================================================
+// MAPES (TRENS)
+// =========================================================================
+async function loadFGCTrainsMap() {
+  try {
+    let data = await safeFetch("https://dadesobertes.fgc.cat/api/explore/v2.1/catalog/datasets/posicionament-dels-trens/records?limit=100");
+    const now = Date.now();
+    (data.results || data.records || []).forEach(item => {
+      let t = item.fields || item; let tid = (t.id || t.tren || "").toString();
+      let lat = null, lon = null;
+      if (t.geo_point_2d && t.geo_point_2d.lat) { lat = t.geo_point_2d.lat; lon = t.geo_point_2d.lon; } else if (t.latitud) { lat = parseFloat(t.latitud); lon = parseFloat(t.longitud); }
+      if (lat && lon) {
+        let visualId = (t.ut || (tid.includes("|") ? tid.split("|")[1] : tid)).toString().slice(-5).toUpperCase();
+        radarMemory.set(tid, { _cleanTrainNumber: visualId, id: tid, lineId: (t.lin || "?").trim(), latitude: lat, longitude: lon, _lastSeenByApp: now });
+      }
+    });
+    renderTrainsMap(); 
+  } catch(e) {}
+}
+
+async function loadTrainsMap() {
+  try {
+    const url = new URL(BASE_URL + "/api/trains"); url.searchParams.set("limit", "500"); url.searchParams.set("_t", Date.now()); 
+    const res = await fetch(url.toString(), { headers: { 'X-API-Key': API_KEY } });
+    const data = await res.json();
+    const now = Date.now();
+    (data.entries || data.data || data.trains || []).forEach(t => {
+      let finalId = t.trainNumber || t.id || t.tripId;
+      if (finalId) { 
+          t._cleanTrainNumber = finalId; t._lastSeenByApp = now; 
+          let hist = radarMemory.has(finalId) ? radarMemory.get(finalId)._history || [] : [];
+          if(t.latitude && t.longitude && (hist.length===0 || hist[hist.length-1][0]!==t.latitude || hist[hist.length-1][1]!==t.longitude)) { hist.push([t.latitude, t.longitude]); if(hist.length>25) hist.shift(); } 
+          t._history = hist;
+          radarMemory.set(finalId, t); 
+      }
+    });
+    renderTrainsMap(); 
+  } catch(e) {}
+}
+
+function renderTrainsMap() {
+    if (!markerLayer || currentSystem === 'bus' || currentSystem === 'fgcstops' || currentSystem === 'rodstops') return;
+    const lf = document.getElementById("trainLineFilter").value;
+    const allTrains = Array.from(radarMemory.values());
+    let filtered = lf ? allTrains.filter(t => (t.lineId || t.line || t.linia) === lf) : allTrains;
+    const trainsWithGps = filtered.filter(t => t.latitude && t.longitude);
+    document.getElementById("apiStatus").textContent = `${filtered.length} vehicles`;
+    
+    const currentIdsInView = new Set(); 
+    trainsWithGps.forEach(t => {
+        const line = t.lineId || t.line || "?"; const tNum = t._cleanTrainNumber || t.id || "?";
+        let color = LC[line.replace(/\s+/g,'')] || LC[line] || "#555";
+        currentIdsInView.add(tNum);
+        const customIcon = L.divIcon({ className: 'pop-badge', html: `<div style="background:${color}; padding:4px 8px; border-radius:6px; font-weight:800; font-size:12px; color:white; border:2px solid white;">${line}</div>`, iconSize: null, iconAnchor: [20, 10] });
+        const popupHtml = `<div class="pop-h1">Vehicle #${tNum}</div>`;
+
+        if (activeMarkers[tNum]) { activeMarkers[tNum].setLatLng([t.latitude, t.longitude]).setIcon(customIcon); } 
+        else { activeMarkers[tNum] = L.marker([t.latitude, t.longitude], {icon: customIcon}).bindPopup(popupHtml).addTo(markerLayer); }
+    });
+
+    for (const markerId in activeMarkers) { if (!currentIdsInView.has(markerId)) { markerLayer.removeLayer(activeMarkers[markerId]); delete activeMarkers[markerId]; } }
+}
+
+function iniciarApp() {
+    document.getElementById("app").style.display = "flex";
+    initMap(); switchSystem('rodalies');
+    document.getElementById("refreshBtn").onclick = () => {
+        if(currentSystem==='rodalies') loadTrainsMap(); else if(currentSystem==='fgc') loadFGCTrainsMap();
+        else if(currentSystem==='fgcstops') loadFGCArrivals(document.getElementById("fgcStationFilter").value);
+        else if(currentSystem==='rodstops') loadRodaliesArrivals(document.getElementById("rodStationFilter").value);
+        else if(currentSystem==='bus') { if(activeModalTrainId) loadBusArrivals(activeModalTrainId, activeModalLineStr); else loadBusLineStops(document.getElementById("lineFilter").value, true); }
+    };
+    document.getElementById("autoSelect").onchange = setAuto;
+    document.getElementById("trainLineFilter").onchange = function() { renderTrainsMap(); }; 
+    document.getElementById("lineFilter").onchange = function() { document.getElementById("stopSearch").value = ""; loadBusLineStops(this.value); }; 
+    document.getElementById("stopSearch").addEventListener("keypress", e => { if (e.key === "Enter") { e.preventDefault(); searchBusStop(); } });
+    document.getElementById("fgcStationFilter").onchange = function() { loadFGCArrivals(this.value); };
+    document.getElementById("rodStationFilter").onchange = function() { loadRodaliesArrivals(this.value); };
+}
+iniciarApp();
+</script>
+</body>
+</html>
